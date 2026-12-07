@@ -2,7 +2,7 @@
 <div align="center">
 </div>
 
-# Run and deploy your LabVault app
+# Run and deploy your LabVault web app
 
 This contains everything you need to run your app locally.
 

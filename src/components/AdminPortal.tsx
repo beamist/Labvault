@@ -40,6 +40,7 @@ import {
   EquipmentCondition,
   RequestStatus,
   StudentAccount,
+  WaitlistEntry,
 } from '../types/lab';
 import { EquipmentThumbnail } from './EquipmentThumbnail';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -194,7 +195,7 @@ export function AdminPortal() {
   const [confirmState, setConfirmState] = useState<PendingAdminConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
-  const [reqFilter, setReqFilter] = useState<'All' | RequestStatus>('All');
+  const [reqFilter, setReqFilter] = useState<'All' | 'Waitlist' | RequestStatus>('All');
   const [reqSearch, setReqSearch] = useState('');
   const [reqPage, setReqPage] = useState(1);
   const [overduePage, setOverduePage] = useState(1);
@@ -337,7 +338,7 @@ export function AdminPortal() {
   const filteredRequests = useMemo(() => {
     const q = reqSearch.trim().toLowerCase();
     return requests.filter((r) => {
-      const stOk = reqFilter === 'All' || r.status === reqFilter;
+      const stOk = reqFilter === 'All' || (reqFilter !== 'Waitlist' && r.status === reqFilter);
       const qOk =
         !q ||
         r.id.toLowerCase().includes(q) ||
@@ -347,6 +348,20 @@ export function AdminPortal() {
       return stOk && qOk;
     });
   }, [requests, reqFilter, reqSearch]);
+
+  const filteredWaitlist = useMemo(() => {
+    const q = reqSearch.trim().toLowerCase();
+    return waitlist
+      .filter(
+        (entry) =>
+          !q ||
+          entry.studentName.toLowerCase().includes(q) ||
+          entry.studentId.toLowerCase().includes(q) ||
+          entry.equipmentName.toLowerCase().includes(q) ||
+          entry.purpose.toLowerCase().includes(q)
+      )
+      .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
+  }, [waitlist, reqSearch]);
 
   const filteredEquipment = useMemo(() => {
     const q = eqSearch.trim().toLowerCase();
@@ -395,6 +410,13 @@ export function AdminPortal() {
     const start = (safePage - 1) * REQUESTS_PAGE_SIZE;
     return filteredRequests.slice(start, start + REQUESTS_PAGE_SIZE);
   }, [filteredRequests, reqPage]);
+
+  const paginatedWaitlist = useMemo<WaitlistEntry[]>(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredWaitlist.length / REQUESTS_PAGE_SIZE));
+    const safePage = Math.min(reqPage, totalPages);
+    const start = (safePage - 1) * REQUESTS_PAGE_SIZE;
+    return filteredWaitlist.slice(start, start + REQUESTS_PAGE_SIZE);
+  }, [filteredWaitlist, reqPage]);
 
   const eqPageSize = eqViewMode === 'grid' ? 9 : EQUIPMENT_PAGE_SIZE;
 
@@ -1354,18 +1376,33 @@ export function AdminPortal() {
                         setReqSearch(e.target.value);
                         setReqPage(1);
                       }}
-                      placeholder="Search request ID, student, or equipment..."
+                      placeholder={
+                        reqFilter === 'Waitlist'
+                          ? 'Search student, student ID, equipment, or purpose...'
+                          : 'Search request ID, student, or equipment...'
+                      }
                       className={s.searchInput}
                     />
                   </div>
                   <span className={s.recordCount}>
-                    {filteredRequests.length} record{filteredRequests.length === 1 ? '' : 's'}
+                    {reqFilter === 'Waitlist'
+                      ? `${filteredWaitlist.length} waitlist entr${filteredWaitlist.length === 1 ? 'y' : 'ies'}`
+                      : `${filteredRequests.length} record${filteredRequests.length === 1 ? '' : 's'}`}
                   </span>
                 </div>
 
                 <div className={s.pillFilterRow}>
                   {(
-                    ['All', 'Pending', 'Approved', 'Borrowed', 'Overdue', 'Returned', 'Rejected'] as const
+                    [
+                      'All',
+                      'Pending',
+                      'Approved',
+                      'Borrowed',
+                      'Overdue',
+                      'Returned',
+                      'Rejected',
+                      'Waitlist',
+                    ] as const
                   ).map((st) => (
                     <button
                       key={st}
@@ -1376,14 +1413,71 @@ export function AdminPortal() {
                       }}
                       className={s.pillFilterBtn(reqFilter === st)}
                     >
-                      {st}
+                      {st === 'Waitlist' ? `Waitlist (${waitlist.length})` : st}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div className={s.tableCard}>
-                {filteredRequests.length === 0 ? (
+                {reqFilter === 'Waitlist' ? (
+                  filteredWaitlist.length === 0 ? (
+                    <div className={s.emptyBoxSm}>
+                      {waitlist.length === 0
+                        ? 'No students are currently waiting for equipment.'
+                        : 'No waitlist entries match this search.'}
+                    </div>
+                  ) : (
+                  <>
+                    <div className={s.tableScroll}>
+                      <table className={s.waitlistTable}>
+                        <thead>
+                          <tr className={s.theadRow}>
+                            <th className={s.th}>Student</th>
+                            <th className={s.th}>Equipment</th>
+                            <th className={s.thRight}>Qty</th>
+                            <th className={s.th}>Preferred Dates</th>
+                            <th className={s.th}>Purpose</th>
+                            <th className={s.th}>Joined</th>
+                            <th className={s.th}>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className={s.tbody}>
+                          {paginatedWaitlist.map((entry) => (
+                            <tr key={entry.id} className={s.requestRow(false)}>
+                              <td className={s.tdPad}>
+                                <div className={s.cellPrimaryText}>{entry.studentName}</div>
+                                <div className={s.cellMonoSub}>{entry.studentId}</div>
+                              </td>
+                              <td className={s.tdPad}>
+                                <div className={s.cellPrimaryText}>{entry.equipmentName}</div>
+                              </td>
+                              <td className={s.tdPadRightNum}>{entry.requestedQty}</td>
+                              <td className={s.tdDates}>
+                                {entry.preferredBorrowDate} → {entry.preferredReturnDate}
+                              </td>
+                              <td className={s.waitlistPurposeCell}>{entry.purpose}</td>
+                              <td className={s.tdDates}>{entry.joinedAt}</td>
+                              <td className={s.tdStatus}>
+                                <span className={s.waitlistStatusBadge(entry.status === 'Notified')}>
+                                  {entry.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <PaginationBar
+                      currentPage={reqPage}
+                      totalItems={filteredWaitlist.length}
+                      pageSize={REQUESTS_PAGE_SIZE}
+                      onPageChange={setReqPage}
+                      itemLabel="waitlist entries"
+                    />
+                  </>
+                  )
+                ) : filteredRequests.length === 0 ? (
                   <div className={s.emptyBoxSm}>
                     No borrow requests match this search or status filter.
                   </div>
@@ -1404,90 +1498,86 @@ export function AdminPortal() {
                         </thead>
                         <tbody className={s.tbody}>
                           {paginatedRequests.map((req) => (
-                          <tr
-                            key={req.id}
-                            className={s.requestRow(req.status === 'Overdue')}
-                          >
-                            <td className={s.tdId}>
-                              {req.id}
-                            </td>
-                            <td className={s.tdPad}>
-                              <div className={s.cellPrimaryText}>{req.studentName}</div>
-                              <div className={s.cellMonoSub}>{req.studentId}</div>
-                            </td>
-                            <td className={s.tdPad}>
-                              <div className={s.cellPrimaryText}>{req.equipmentName}</div>
-                              <div className={s.cellSubClamp}>{req.purpose}</div>
-                            </td>
-                            <td className={s.tdPadRightNum}>
-                              {req.quantity}
-                            </td>
-                            <td className={s.tdDates}>
-                              {req.borrowDate} → {req.returnDate}
-                            </td>
-                            <td className={s.tdStatus}>
-                              <RequestStatusLabel status={req.status} />
-                            </td>
-                            <td className={s.tdActionRight}>
-                              {req.status === 'Pending' && (
-                                <div className={s.inlineActions}>
+                            <tr
+                              key={req.id}
+                              className={s.requestRow(req.status === 'Overdue')}
+                            >
+                              <td className={s.tdId}>{req.id}</td>
+                              <td className={s.tdPad}>
+                                <div className={s.cellPrimaryText}>{req.studentName}</div>
+                                <div className={s.cellMonoSub}>{req.studentId}</div>
+                              </td>
+                              <td className={s.tdPad}>
+                                <div className={s.cellPrimaryText}>{req.equipmentName}</div>
+                                <div className={s.cellSubClamp}>{req.purpose}</div>
+                              </td>
+                              <td className={s.tdPadRightNum}>{req.quantity}</td>
+                              <td className={s.tdDates}>
+                                {req.borrowDate} → {req.returnDate}
+                              </td>
+                              <td className={s.tdStatus}>
+                                <RequestStatusLabel status={req.status} />
+                              </td>
+                              <td className={s.tdActionRight}>
+                                {req.status === 'Pending' && (
+                                  <div className={s.inlineActions}>
+                                    <button
+                                      type="button"
+                                      onClick={() => requestApproveBorrow(req)}
+                                      className={s.btnApproveTable}
+                                    >
+                                      Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRejectTarget(req);
+                                        setRejectReason('');
+                                      }}
+                                      className={s.btnRejectTable}
+                                    >
+                                      Reject
+                                    </button>
+                                  </div>
+                                )}
+                                {req.status === 'Approved' && (
                                   <button
                                     type="button"
-                                    onClick={() => requestApproveBorrow(req)}
+                                    onClick={() => requestMarkBorrowed(req)}
                                     className={s.btnApproveTable}
                                   >
-                                    Approve
+                                    Mark as Borrowed
                                   </button>
+                                )}
+                                {(req.status === 'Borrowed' || req.status === 'Overdue') && (
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setRejectTarget(req);
-                                      setRejectReason('');
+                                      setReturnTarget(req);
+                                      setReturnCondition('Good');
+                                      setReturnNote('');
                                     }}
-                                    className={s.btnRejectTable}
+                                    className={s.btnReturnTable(req.status === 'Overdue')}
                                   >
-                                    Reject
+                                    Mark as Returned
                                   </button>
-                                </div>
-                              )}
-                              {req.status === 'Approved' && (
-                                <button
-                                  type="button"
-                                  onClick={() => requestMarkBorrowed(req)}
-                                  className={s.btnApproveTable}
-                                >
-                                  Mark as Borrowed
-                                </button>
-                              )}
-                              {(req.status === 'Borrowed' || req.status === 'Overdue') && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setReturnTarget(req);
-                                    setReturnCondition('Good');
-                                    setReturnNote('');
-                                  }}
-                                  className={s.btnReturnTable(req.status === 'Overdue')}
-                                >
-                                  Mark as Returned
-                                </button>
-                              )}
-                              {(req.status === 'Returned' || req.status === 'Rejected') && (
-                                <span className={s.completedText}>Completed</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <PaginationBar
-                    currentPage={reqPage}
-                    totalItems={filteredRequests.length}
-                    pageSize={REQUESTS_PAGE_SIZE}
-                    onPageChange={setReqPage}
-                    itemLabel="requests"
-                  />
+                                )}
+                                {(req.status === 'Returned' || req.status === 'Rejected') && (
+                                  <span className={s.completedText}>Completed</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <PaginationBar
+                      currentPage={reqPage}
+                      totalItems={filteredRequests.length}
+                      pageSize={REQUESTS_PAGE_SIZE}
+                      onPageChange={setReqPage}
+                      itemLabel="requests"
+                    />
                   </>
                 )}
               </div>

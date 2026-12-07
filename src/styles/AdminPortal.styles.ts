@@ -217,6 +217,7 @@ export const adminPortalStyles = {
   tableCardRed: 'bg-white border border-red-300 rounded-xl overflow-hidden shadow-xs',
   tableScroll: 'overflow-x-auto',
   table: 'w-full min-w-[680px] text-left border-collapse',
+  waitlistTable: 'w-full min-w-[980px] text-left border-collapse',
   theadRow: 'border-b border-[#D5E1D2] bg-[#F4F7F2] text-xs font-semibold text-[#315C43]',
   theadRowRed: 'border-b border-red-200 bg-red-100/70 text-xs font-semibold text-red-900',
   th: 'py-3 px-4',
@@ -237,6 +238,13 @@ export const adminPortalStyles = {
   tdPadRightNum: 'py-3.5 px-4 text-right font-mono tabular-nums',
   tdDates: 'py-3.5 px-4 font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap',
   tdStatus: 'py-3.5 px-4 whitespace-nowrap',
+  waitlistPurposeCell: 'py-3.5 px-4 text-xs text-slate-600 max-w-[240px]',
+  waitlistStatusBadge: (notified: boolean) =>
+    `inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+      notified
+        ? 'bg-blue-50 text-blue-700'
+        : 'bg-amber-50 text-amber-700'
+    }`,
   tdActionRight: 'py-3.5 px-4 text-right whitespace-nowrap',
   cellPrimaryText: 'font-medium text-[#193B2A]',
   cellMonoSub: 'font-mono text-xs text-slate-500',

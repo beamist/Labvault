@@ -140,6 +140,7 @@ interface LabContextValue {
 }
 
 const LabContext = createContext<LabContextValue | null>(null);
+const AUTH_TOKEN_STORAGE_KEY = 'labvault.authToken';
 
 interface ApiStateResponse {
   role: UserRole;
@@ -190,7 +191,13 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     envPasscodeActive: false,
     databaseMode: 'local',
   });
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
   const [portalMode, setPortalMode] = useState<UserRole | null>(null);
 
   const [currentAdmin, setCurrentAdmin] = useState<AdminAccount | null>(null);
@@ -214,8 +221,21 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     }, 4500);
   }, []);
 
+  const persistAuthToken = useCallback((token: string | null) => {
+    setAuthToken(token);
+    try {
+      if (token) {
+        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Authentication state can still be maintained in memory when storage is unavailable.
+    }
+  }, []);
+
   const clearSessionState = useCallback(() => {
-    setAuthToken(null);
+    persistAuthToken(null);
     setPortalMode(null);
     setCurrentAdmin(null);
     setCurrentStudent(null);
@@ -283,6 +303,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!authToken) return;
+    void fetchStateWithToken(authToken);
     const timer = window.setInterval(() => {
       void fetchStateWithToken(authToken);
     }, 15000);
@@ -318,13 +339,13 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: res.data.error || 'Invalid Student ID or password.' };
       }
 
-      setAuthToken(res.data.token);
+      persistAuthToken(res.data.token);
       setCurrentStudent(res.data.student);
       setPortalMode('student');
       await fetchStateWithToken(res.data.token);
       return { ok: true, message: `Welcome back, ${res.data.student.fullName}!` };
     },
-    [fetchStateWithToken]
+    [fetchStateWithToken, persistAuthToken]
   );
 
   const registerStudent = useCallback(
@@ -367,13 +388,13 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: res.data.error || 'Student registration failed.' };
       }
 
-      setAuthToken(res.data.token);
+      persistAuthToken(res.data.token);
       setCurrentStudent(res.data.student);
       setPortalMode('student');
       await fetchStateWithToken(res.data.token);
       return { ok: true, message: 'Student account registered! Welcome to LabVault.' };
     },
-    [fetchStateWithToken]
+    [fetchStateWithToken, persistAuthToken]
   );
 
   const loginAdmin = useCallback(
@@ -398,14 +419,14 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: res.data.error || 'Invalid admin credentials.' };
       }
 
-      setAuthToken(res.data.token);
+      persistAuthToken(res.data.token);
       setCurrentAdmin(res.data.admin);
       setPortalMode('admin');
       await fetchStateWithToken(res.data.token);
       await refreshAuthStatus();
       return { ok: true, message: 'Signed in to Admin Console.' };
     },
-    [fetchStateWithToken, refreshAuthStatus]
+    [fetchStateWithToken, persistAuthToken, refreshAuthStatus]
   );
 
   const setupAdmin = useCallback(
@@ -448,14 +469,14 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: res.data.error || 'Failed to initialize admin account.' };
       }
 
-      setAuthToken(res.data.token);
+      persistAuthToken(res.data.token);
       setCurrentAdmin(res.data.admin);
       setPortalMode('admin');
       await fetchStateWithToken(res.data.token);
       await refreshAuthStatus();
       return { ok: true, message: 'Lab Custodian account initialized! Signed in to Admin Console.' };
     },
-    [fetchStateWithToken, refreshAuthStatus]
+    [fetchStateWithToken, persistAuthToken, refreshAuthStatus]
   );
 
   const logout = useCallback(async () => {
@@ -851,7 +872,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       }
       const nextToken = res.data.token || authToken;
       if (res.data.token) {
-        setAuthToken(res.data.token);
+        persistAuthToken(res.data.token);
       }
       if (res.data.admin) {
         setCurrentAdmin(res.data.admin);
@@ -862,7 +883,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         message: res.data.message || 'Admin login credentials updated successfully.',
       };
     },
-    [authToken, currentAdmin, fetchStateWithToken]
+    [authToken, currentAdmin, fetchStateWithToken, persistAuthToken]
   );
 
   const runOverdueDetection = useCallback(async (): Promise<number> => {
